@@ -81,12 +81,14 @@ jaekel\_terrence\_pangan@dlsu.edu.ph}
 \textit{De La Salle University}\\
 Manila, Philippines\\
 carl\_tafalla@dlsu.edu.ph}
+\thanks{Simulation source code, evaluation harnesses, and reproduction scripts are available at \protect\url{https://github.com/zanderivo/delta-min-pump-control}.}
 }
 
 \makeatletter
 \g@addto@macro\@maketitle{\vspace{-24pt}}
 \makeatother
 
+\IEEEoverridecommandlockouts
 \maketitle
 
 \begin{abstract}
@@ -380,6 +382,13 @@ B2 & 10.58 / 10.35 / 10.21 & 129 & 1568 / 416 / 272 \\
 P2 needs 149~ops/tick versus 117 for B1, so the innovation adds just 32~ops/tick and 12~B of RAM. Using the $O(1)$ ring buffer \eqref{eq:leak} instead of an $O(N)$ window sum saves 120~ops/tick and 240~B at $\Ts = 5$~s. Switching fell from 0.99 to 0.74 events/h, and one tick averaged 134~\textmu s on the host PC, well within low-end MCU budgets. Robustness sweeps ($\pm 20\%$ tank area, $\pm 20\%$ pump capacity, $5\times$ noise) preserved P2's switching gains (e.g., 7.00 vs.\ 9.70 starts/day at $+20\%$ area), while showing that mismatched tank area $A$ in \eqref{eq:leak} causes 3.1 to 9.7 false leak alarms/day unless calibrated at commissioning.
 
 \subsection{Fleet-Level Extension}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig6_fleet_summary}
+\caption{Fleet peak draw across FS1--FS4 (a), worst-node low-pressure time (b), and partial-adoption sweep in FS2 for F3-T3 (c).}
+\label{fig:m3}
+\end{figure*}
+
 Table~\ref{tab:fleet} and Fig.~\ref{fig:m3} summarize the 25-building fleet. Uncoordinated P2 nodes (F1) synchronized on pre-fill schedules and pressure drops: against F0, coincident starts jumped 608\% in FS1 and 55.4\% in FS2, raising peak draw by 14.9\% and 7.7\% (supporting H-F1) and causing 46.2 starts/node/day from low-pressure relay chatter. Removing Component B (\texttt{F1nB}) dropped FS2 coincident starts from 0.94 to 0.27, confirming pre-fill drives synchronization.
 
 \begin{table}[!t]
@@ -405,13 +414,6 @@ F4 (oracle) & 423 & 0.38 & 0.1 & 5.7 \\
 \end{tabular}
 \end{table}
 
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=\textwidth]{figures/fig6_fleet_summary}
-\caption{Fleet peak draw across FS1--FS4 (a), worst-node low-pressure time (b), and partial-adoption sweep in FS2 for F3-T3 (c).}
-\label{fig:m3}
-\end{figure*}
-
 Across FS1--FS4 in Fig.~\ref{fig:m3}(a)--(b), hub tier F3-T3 cut peak draw against F1 by 18.9\%, 8.6\%, 11.8\%, and 16.5\%, lowered worst-node low-pressure time by 84.7\% to 99.0\% in FS1--FS2, outperformed random jitter F2 (supporting H-F2), and closed 88\% of the FS2 peak gap to oracle F4 (supporting H-F7). During a 03:30--06:00 gateway outage (CS2), nodes fell back from T3 to T2 in a median of 45~s (peak 416~L/min) with zero safety-invariant violations across all 1500 runs. Tiers tied at 0.10\% low-pressure time in FS2, partially supporting H-F4. Event reporting sent 191 vs.\ 8606 periodic packets/node/day (97.8\% fewer, 1.7\% peak-reduction loss, supporting H-F5), using 0.12\% max duty cycle, 0.04\% of pump energy, +18~ops/tick, and +344~B RAM. Jain fairness passed formally (+0.001\%, H-F3) but lacked practical scope near 0.99999. Finally, Fig.~\ref{fig:m3}(c) reveals an adverse free-rider effect under partial adoption (H-F6 not supported): at 50\% adoption, coordinating nodes endured 5.38\% below-floor time and 28.8~L unmet demand vs.\ 3.73\% and 4.0~L for greedy peers.
 
 \section{Conclusion}
@@ -420,7 +422,7 @@ We developed and verified an adaptive microcontroller pump controller with local
 \section{Recommendations and Future Work}
 Future work should: (1) validate the 8-stage firmware in hardware-in-the-loop tests to quantify real contactor wear savings, (2) raise $\hon$ slightly under elevated sensor noise or faults to mitigate S8 exposure, (3) relax Component C's rate limit during sustained overload as in C3, (4) calibrate tank area $A$ during commissioning to prevent mass-balance false alarms, (5) pair utility-mandated coordination or hub priority credits with sensitive tail-pressure fairness metrics to eliminate the H-F6 free-rider penalty, and (6) couple the fleet trunk solver implicitly and calibrate hydraulic and radio parameters against field data.
 
-\IEEEtriggeratref{24}
+\IEEEtriggeratref{21}
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 
