@@ -184,15 +184,17 @@ def make_fig5_pareto_ablation_rate():
     ax.set_ylabel(r"$\Delta$ starts vs. P2 (%)", labelpad=2)
     ax.set_xlabel("Scenario", labelpad=2)
     ax.set_title("(b) Component ablation", fontweight="bold", pad=4)
-    ax.set_ylim(-22, 63)
+    ax.set_ylim(-24, 63)
+    ax.set_xlim(-0.55, 4.72)
     ax.grid(True, axis="y", ls=":", lw=0.45, alpha=0.6)
     ax.legend(loc="upper left", ncol=2, frameon=True, framealpha=0.92, edgecolor="#CBD5E1", columnspacing=0.6, handlelength=1.1, handletextpad=0.3, borderpad=0.25)
-    ax.annotate("S10 P2-B:\n+2.4 pp below", xy=(3 - 0.5 * w, -8.5), xytext=(2.45, -20.5),
-                fontsize=5.7, color="#9A3412", ha="center",
-                arrowprops=dict(arrowstyle="->", lw=0.5, color="#9A3412"))
-    ax.annotate("C3 P2-C:\n89 L unmet", xy=(4 + 0.5 * w, 1.0), xytext=(3.68, 49),
-                fontsize=5.6, color="#854D0E", ha="center",
-                arrowprops=dict(arrowstyle="->", lw=0.5, color="#854D0E"))
+    ax.plot(4 + 0.5 * w, 0.0, marker="s", ms=3.2, mfc="#EAB308", mec="k", mew=0.4, zorder=4)
+    ax.annotate("S10 P2-B:\n+2.4 pp below", xy=(3 - 0.5 * w, -8.5), xytext=(2.02, -14.5),
+                fontsize=5.6, color="#9A3412", ha="center", va="center",
+                arrowprops=dict(arrowstyle="->", lw=0.55, color="#9A3412"))
+    ax.annotate("C3 P2-C (0%):\n88.5 L unmet", xy=(4 + 0.5 * w, -1.2), xytext=(3.88, -14.5),
+                fontsize=5.5, color="#854D0E", ha="center", va="center",
+                arrowprops=dict(arrowstyle="->", lw=0.55, color="#854D0E"))
 
     # Panel (c): Sampling rate trade-off (Ops/s vs Healthy FA/24h)
     ax = axes[2]
