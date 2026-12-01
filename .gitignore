@@ -1,0 +1,27 @@
+# MATLAB / Simulink generated artifacts
+generated/
+*.slxc
+*.autosave
+*.asv
+slprj/
+
+# Large raw simulation outputs, logs, stats, and intermediate MATLAB figures
+results/raw/
+results/logs/
+results/stats/
+results/figures/
+
+# LaTeX intermediates and preview renders
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+paper/_preview_*/
+
+# Python cache
+__pycache__/
+*.pyc

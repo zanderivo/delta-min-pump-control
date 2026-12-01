@@ -1,0 +1,3 @@
+profile,off_start_clock_h,off_end_clock_h,ramp_min,used_in,note
+maynilad_night_maintenance,22,4,10,"S10, FS2","Nightly interruption 10:00 p.m. to 4:00 a.m. (Maynilad weekly maintenance advisories, e.g. July 13 2026 and June 8 2026)"
+maynilad_2023_allocation,19,4,10,"reference only","Daily 7 p.m. to 4 a.m. interruptions under 48 CMS allocation (Maynilad advisory, July 2023); infeasible for a 2 m3 tank at the modelled demand, not simulated"

@@ -1,0 +1,427 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\raggedbottom
+\setlength{\parskip}{1.4pt plus 0.3pt minus 0.3pt}
+\setlength{\textfloatsep}{6pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{7pt plus 1pt minus 1pt}
+\setlength{\floatsep}{5pt plus 1pt minus 1pt}
+\setlength{\intextsep}{6pt plus 1pt minus 1pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{1pt}
+\setlength{\abovedisplayskip}{4.5pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{4.5pt plus 1pt minus 1pt}
+\renewcommand{\arraystretch}{0.92}
+
+\renewcommand{\topfraction}{0.93}
+\renewcommand{\dbltopfraction}{0.93}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.84}
+\renewcommand{\dblfloatpagefraction}{0.84}
+
+\newcommand{\hon}{h_{\mathrm{on}}}
+\newcommand{\hoff}{h_{\mathrm{off}}}
+\newcommand{\Ts}{T_s}
+
+\begin{document}
+
+\title{Adaptive Microcontroller Pump Control with Fault Supervision and Fleet Coordination}
+
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+
+\author{
+\IEEEauthorblockN{Zander Ivo Holoyohoy}
+\IEEEauthorblockA{\textit{Department of Electronics, Computer,}\\
+\textit{and Electrical Engineering (DECEE)}\\
+\textit{De La Salle University}\\
+Manila, Philippines\\
+zander\_holoyohoy@dlsu.edu.ph}
+\and
+\IEEEauthorblockN{Romela Angeline Galono}
+\IEEEauthorblockA{\textit{Department of Electronics, Computer,}\\
+\textit{and Electrical Engineering (DECEE)}\\
+\textit{De La Salle University}\\
+Manila, Philippines\\
+romela\_galono@dlsu.edu.ph}
+\and
+\IEEEauthorblockN{Josh Bennet Lim}
+\IEEEauthorblockA{\textit{Department of Electronics, Computer,}\\
+\textit{and Electrical Engineering (DECEE)}\\
+\textit{De La Salle University}\\
+Manila, Philippines\\
+josh\_bennet\_lim@dlsu.edu.ph}
+\linebreakand
+\IEEEauthorblockN{Jaekel Terrence Pangan}
+\IEEEauthorblockA{\textit{Department of Electronics, Computer,}\\
+\textit{and Electrical Engineering (DECEE)}\\
+\textit{De La Salle University}\\
+Manila, Philippines\\
+jaekel\_terrence\_pangan@dlsu.edu.ph}
+\and
+\IEEEauthorblockN{Carl Andrei Tafalla}
+\IEEEauthorblockA{\textit{Department of Electronics, Computer,}\\
+\textit{and Electrical Engineering (DECEE)}\\
+\textit{De La Salle University}\\
+Manila, Philippines\\
+carl\_tafalla@dlsu.edu.ph}
+}
+
+\makeatletter
+\g@addto@macro\@maketitle{\vspace{-24pt}}
+\makeatother
+
+\maketitle
+
+\begin{abstract}
+Building roof tanks filled by fixed-speed booster pumps are normally switched by two static level thresholds. That fixed rule ignores shifts in water demand and upcoming supply interruptions, and it provides no protection against leaks or dry running. This paper presents a simulated microcontroller for a tank and pump built in MATLAB and Simulink with sampled, noisy, and 12-bit quantized virtual sensors. The proposed method, P2, adds a demand-trend reserve, a source-aware pre-fill, a threshold rate limit, and leak gating on top of a shared fault supervisor. Against a safety-matched supervised baseline (B1) across 16 scenarios, three sampling periods, and 20 paired seeds, P2 reduced pump starts by 15.2\% to 36.1\% in every scenario while halving over-capacity unmet demand and lowering below-floor time during outages. The shared supervisor detected a 3~L/min leak in 240~s and stopped dry running within 12~s. P2 did not save electricity because higher mean tank levels slightly raised static pumping head, increasing storage-corrected energy by 0.34\% on average. Extended to 25 buildings sharing one main, uncoordinated adaptive pumps synchronized after outages, whereas a fail-safe hub layer cut peak draw by 8.6\% to 18.9\%. The adaptive logic adds only 32 operations per tick and 12~bytes of RAM, fitting a basic microcontroller at a 5-s sampling rate.
+\end{abstract}
+
+\begin{IEEEkeywords}
+microcontroller, water tank level control, pump switching, leak detection, dry-run protection, intermittent water supply, event-triggered communication, LoRa
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+\subsection{Background and Motivation}
+Intermittent water supply affects at least 300~million people worldwide \cite{kumpel2016iws}, driven by scarce sources, pipe losses, and operational constraints \cite{galaitsi2016iws, vairavamoorthy2008managing}. In Metro Manila, utilities routinely announce daily interruption windows \cite{maynilad_advisory}, prompting buildings to store water in roof tanks filled by small electric booster pumps. While roof tanks buffer local supply, many pumps restarting together reshape network hydraulics \cite{demarchis2010filling} and reduce equity for downstream users \cite{gottipati2014equity}.
+
+At the building level, pump control is usually handled by a float switch or a small microcontroller running fixed start and stop thresholds \cite{perumal2015iot}. Every motor start creates inrush and contactor wear, so scheduling studies count switch-on events as a direct maintenance cost \cite{lansey1994switches}. Unnoticed internal leaks force extra pumping, while running dry after source depletion or prime loss quickly damages pump seals \cite{kallesoe2004pump}.
+
+\subsection{Research Problem and Identified Limitations}
+Fixed-threshold controllers have four practical limitations:
+\begin{enumerate}
+\item \textit{Static bands ignore demand variation.} Thresholds sized for morning peaks force short, frequent cycles during quiet afternoon and overnight hours.
+\item \textit{Static rules ignore source health.} Without monitoring inlet pressure or outage schedules, a tank can enter a supply cut nearly empty.
+\item \textit{Lack of local fault supervision.} Standard relay controllers cannot separate leaks from normal demand, nor stop dry running or frozen-sensor overflows.
+\item \textit{Fleet synchronization at scale.} Identical reactive controllers on one supply main respond to the same pressure drop or schedule and start together, echoing cold-load pickup oscillations in power systems \cite{perfumo2013coldload}.
+\end{enumerate}
+
+\subsection{Objectives and Contributions}
+This study investigates whether adaptive microcontroller pump management can maintain tank service while reducing switching and energy use, and reliably detecting leaks and dry running, better than fixed-threshold control. Our four contributions are:
+\begin{enumerate}
+\item A MATLAB/Simulink architecture isolating continuous plant dynamics ($dt = 0.1$~s) from discrete processor logic ($\Ts \in \{1, 5, 10\}$~s) with noisy 12-bit virtual sensors, verified against analytic solutions and a batch harness.
+\item An adaptive controller, P2, built atop a safety-matched supervised baseline, B1, so shared fault supervision isolates the threshold innovation for ablation and Pareto testing.
+\item A paired evaluation across 16 scenarios, three sampling rates, and 20 seeds, reporting pre-registered hypotheses honestly (including negative energy and sensor-fault tradeoffs) alongside processor operations and RAM.
+\item A fail-safe fleet extension for 25 shared-main buildings that only defers non-emergency starts and falls back to standalone control if radio links fail.
+\end{enumerate}
+
+\section{Review of Related Literature}
+
+\subsection{Tank Control, Intermittent Supply, and Fault Diagnosis}
+Microcontroller tank systems typically pair a level sensor with fixed hysteresis and remote alerts \cite{perumal2015iot}. At utility scale, pump scheduling optimizers use hydraulic models and forecasts to cut electricity cost and limit switch-ons \cite{lansey1994switches, malajetmarova2017lost}. Variable-speed drives (VFD) can reduce energy depending on static head and drive losses \cite{marchi2012vsp}, though small buildings rarely own VFD hardware or network models. Under intermittent supply, pressure-dependent outflow follows the square-root relation of Wagner et al.\ \cite{wagner1988reliability}, while private tanks create intense post-cut refill surges \cite{demarchis2010filling} and downstream inequity \cite{gottipati2014equity}. For diagnostics, leakage audits and data-driven burst detectors emphasize strict false-alarm control \cite{puust2010leakage, wu2017burst}, while model-based residuals from flow, pressure, and motor load isolate dry-run faults \cite{isermann2005fdd, kallesoe2004pump}. Combining inlet, outlet, and level readings enables closed water-balance leak testing on an embedded processor.
+
+\subsection{Event-Triggered Radio and Storage-Backed Coordination}
+Event-based sampling achieves comparable control quality with far fewer updates than periodic polling \cite{astrom2002lebesgue, tabuada2007event, heemels2012intro}, and send-on-delta reporting transmits only when a monitored state shifts beyond a band \cite{miskowicz2006sod}. LoRa and LoRaWAN provide long-range low-power telemetry \cite{augustin2016lora, centenaro2016lpwan}, though collisions and duty-cycle limits constrain dense periodic traffic \cite{adelantado2017limits, bor2016scale}. Finally, storage-backed electric loads have been aggregated for demand management \cite{callaway2009tapping} and exhibit cold-load pickup when synchronized \cite{perfumo2013coldload}. We apply Roemer's Kantian optimization \cite{roemer2015kantian}, where each node selects the start rule it would accept if every peer in the same state applied it.
+
+\subsection{Research Gap}
+Existing studies generally examine adaptive tank thresholds, fault residuals, and fleet coordination separately. We found no microcontroller design that combines (i) demand-trend and source-aware threshold adaptation, (ii) water-balance leak and dry-run supervision on the same processor, and (iii) fleet synchronization and fail-safe radio testing on a shared main. The contribution lies in integrating these established techniques within small-MCU limits and measuring where they succeed and where they trade off.
+
+\section{Methodology}
+
+\subsection{System Model}
+Fig.~\ref{fig:block} shows the simulated Simulink architecture in \texttt{node\_system.slx}, separating continuous plant physics ($dt = 0.1$~s) from discrete processor logic ($\Ts \in \{1, 5, 10\}$~s). The Scenario block generates true consumer demand $q_{\mathrm{dem}}(t)$, unmetered leaks $q_\ell$, source head $H_s(t)$, and physical faults. Inside the Plant subsystem, tank level $h$ integrates mass balance:
+\begin{equation}
+A\,\frac{dh}{dt} = \frac{q_{\mathrm{in}} - q_{s} - q_{\ell} - q_{\mathrm{ovf}}}{60\,000},
+\label{eq:mass}
+\end{equation}
+with tank area $A = 1.0$~m$^2$, $h$ in meters, flows in L/min, served demand $q_s$, and overflow $q_{\mathrm{ovf}}$ above 2.0~m. The pump follows a quadratic fit to the Pedrollo PKm~60 datasheet \cite{pedrollo_pkm60}:
+\begin{equation}
+H_p(Q,n) = H_0 n^2 - c_1 n Q - c_2 Q^2,
+\label{eq:pump}
+\end{equation}
+with $H_0 = 40.84$~m, $c_1 = 0.7346$, $c_2 = 0.00418$, and relative speed $n$ (fit RMSE 0.49~m, $R^2 = 0.998$). Intersecting \eqref{eq:pump} in closed form with system head $H_{\mathrm{sys}} = H_{\mathrm{lift}} + h - H_s + kQ^2$ yields operating flow before a 2-s first-order lag, scaled by the Wagner pressure-availability factor \cite{wagner1988reliability}:
+\begin{equation}
+\alpha = \sqrt{\min\!\left(\max\!\left(\frac{H_s - P_0}{P_f - P_0},\, 0\right),\, 1\right)}.
+\label{eq:avail}
+\end{equation}
+Current and power follow affinity laws (476~W rated, 40\% power when dry). Demand follows a two-peak diurnal profile peaking near 07:45 and 20:30 \cite{obaid2024household}. Table~\ref{tab:params} lists key parameters.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_system_block_diagram}
+\caption{System block diagram. Continuous physical dynamics ($dt = 0.1$~s) and discrete microcontroller logic ($\Ts$) live in separate Simulink subsystems. The offline evaluator records true states that the processor never sees.}
+\label{fig:block}
+\end{figure*}
+
+\begin{table}[!t]
+\caption{Main Model and Controller Parameters (P2 Tuned on Seeds 101--110)}
+\label{tab:params}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{3.6cm}p{2.4cm}p{2.0cm}@{}}
+\toprule
+Parameter & Value & Source \\
+\midrule
+Service floor, IAE reference & 0.60 m, 1.15 m & design \\
+Pump rated power, static lift & 476 W, 7.0 m & \cite{pedrollo_pkm60}, assumption \\
+Start-up energy, mean demand & 571 J, 8 / 6 L/min & assumption \\
+ADC resolution, level noise $\sigma$ & 12 bit, 2 mm & assumption \\
+B0/B1 $\hon$ / $\hoff$, dwell & 0.80 / 1.50 m, 30 s & baseline \\
+High stop, emergency refill & 1.90 m, 0.20 m & design \\
+P2 $\hon$ bounds, band width $b$ & 0.65--1.10 m, 1.10 m & tuned \\
+P2 rate limit $\rho$, pre-fill $T_p$ & 0.0002 m/s, 2700 s & tuned \\
+Leak window, on / off threshold & 300 s, 1.5 / 0.8 L/min & design \\
+Max deferral, no deferral below & 1800 s, 0.65 m & invariant I2 \\
+Radio band, TX power & AS923-3, 14 dBm & \cite{lora_rp2, semtech_sx1276} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Simulated Microprocessor Architecture and I/O}
+In Fig.~\ref{fig:block}, Virtual Sensors inject Gaussian noise ($\sigma_h = 2$~mm, $\sigma_q = 0.2$~L/min, $\sigma_I = 0.02$~A), 12-bit ADC quantization, zero-order hold (ZOH) sampling every $\Ts$, and frozen or invalid transmitter faults. Commands return through a ZOH and a one-step contactor delay (Table~\ref{tab:io}).
+
+\begin{table}[!t]
+\caption{Microprocessor Inputs and Outputs}
+\label{tab:io}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llp{4.7cm}@{}}
+\toprule
+Dir. & Signal & Description (unit), role \\
+\midrule
+In & $h_{\mathrm{meas}}$ & tank level, 0--2 m, thresholds and leak balance \\
+In & $q_{\mathrm{in,meas}}$, $q_{\mathrm{out,meas}}$ & inlet and outlet flow (L/min), dry run and demand \\
+In & $H_{s,\mathrm{meas}}$, $I_{\mathrm{meas}}$ & source head (m) and motor current (A), protection \\
+In & pump\_fb, valid & contactor status, 4--20 mA validity flag \\
+In & reset, clock, permit & operator reset, real-time clock, fleet permission \\
+Out & pump\_cmd, speed & contactor command, VFD speed (B2 only) \\
+Out & mode, alarms, STATUS & mode 0--8, fault flags, 12-B radio packet (fleet) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Each processor tick runs eight deterministic stages: (1) acquire and validate range, validity, and 30-s frozen-level timer, (2) update fast ($\tau = 60$~s) and slow ($\tau = 900$~s) demand EMAs with bounded slope $\dot{\hat{q}}$, (3) compute the 300-s leak residual ($N = W/\Ts$) via an $O(1)$ ring buffer of $U_k$:
+\begin{equation}
+\begin{aligned}
+R_k &= \frac{U_k - U_{k-N}}{W}, \\
+U_k &= \sum_{j \le k}(q_{\mathrm{in},j} - q_{\mathrm{out},j})\,\Ts - A\,h_k,
+\end{aligned}
+\label{eq:leak}
+\end{equation}
+confirming a leak when $R_k \ge 1.5$~L/min holds for 60~s (blocked during level faults), (4) trip below $H_{\mathrm{dry}}$ and recover after 30~s above $H_{\mathrm{rst}}$, (5) latch dry-run when $q_{\mathrm{in,meas}} < 5$~L/min and $I_{\mathrm{meas}} < 0.6\,I_{\mathrm{exp}}$ persist for 10~s after a 5-s grace (cleared by reset or 600-s retry), (6) set thresholds, (7) arbitrate in priority order (protection, emergency refill $h \le 0.20$~m, fleet permit, hysteresis with 30-s dwell), and (8) update the mode state machine and operation counters. Fig.~\ref{fig:fsm} shows all nine states, covering the six project-specified modes plus INIT, SENSOR FAULT, and DEFERRED, with fault latches logged independently of display priority.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_operating_mode_fsm}
+\caption{Operating-mode finite-state machine of the microcontroller. Demand modes adapt to flow trends, whereas fault latches run in parallel and override nominal states under strict display priority.}
+\label{fig:fsm}
+\end{figure*}
+
+\subsection{Baseline Methods (B0, B1, and B2)}
+Three baselines separate protection effects from threshold adaptation. \textit{B0 (Conventional ON/OFF)} switches at fixed $\hon = 0.80$~m and $\hoff = 1.50$~m with 30-s dwell and a 1.90-m high stop, without fault supervision. \textit{B1 (Supervised Baseline)} adds stages 1 to 5 to B0 so it shares P2's exact supervisor and isolates stage 6 cleanly. \textit{B2 (PI Variable-Speed Benchmark)} drives a VFD pump via a PI loop ($K_p = 2.0$, $K_i = 0.002$) with a $\pm 0.15$-m sleep/wake band around 1.15~m and the same supervisor \cite{marchi2012vsp}, benchmarking continuous tracking (IAE/ISE) and VFD energy.
+
+\subsection{Proposed Innovation: Adaptive Pump Management (P2)}
+P2 replaces B1's fixed thresholds with four coordinated rules:
+\begin{itemize}
+\item \textit{Component A (Demand-Trend Reserve):} Predicts demand $\hat{q}_p$ with a $t_L = 60$~s look-ahead and sizes $\hon^A$ to hold $t_R = 600$~s of reserve above $h_{\min} = 0.60$~m plus margin $m = 0.05$~m:
+\begin{align}
+\hat{q}_p &= \max(0,\, \hat{q}_f + t_L\,\dot{\hat{q}}), \label{eq:qpred}\\
+\hon^{A} &= \mathrm{sat}_{[0.65,\,1.10]}\!\left(h_{\min} + m + \frac{\hat{q}_p\,t_R}{60\,000\,A}\right). \label{eq:hon}
+\end{align}
+Stop level tracks $\hoff = \min(\max(\hon + b,\, 1.50),\, 1.75)$ with $b = 1.10$~m, stretching active volume to $\sim 1.10$~m$^3$ during quiet hours while preserving peak buffer.
+\item \textit{Component C (Rate Limit):} Bounds threshold motion to $\rho = 0.0002$~m/s so rapid demand steps do not chatter $\hon$:
+\begin{equation}
+h_{\mathrm{on},k} = h_{\mathrm{on},k-1} + \mathrm{sat}_{[-\rho \Ts,\, \rho \Ts]}\big(\hon^{A} - h_{\mathrm{on},k-1}\big).
+\label{eq:rate}
+\end{equation}
+\item \textit{Component B (Source-Aware Pre-Fill):} Lifts $\hon \ge 1.45$~m and $\hoff = 1.80$~m when falling source head predicts $H_{\mathrm{dry}}$ within $T_p = 2700$~s or a scheduled outage is within $T_p$.
+\item \textit{Leak Gating:} Clamps $\hon \ge 0.90$~m while a leak is confirmed to protect building reserve.
+\end{itemize}
+Parameters ($b, \rho, T_p$) were tuned on separate seeds 101--110, leaving evaluation seeds 1--20 strictly out-of-sample. Disabling all P2 modules reproduces B1 bit-for-bit.
+
+\subsection{Fleet Extension}
+In the fleet layer, $N = 25$ buildings (40~m apart) share one trunk main with quadratic head loss:
+\begin{equation}
+P_i = H_s - r \sum_{k \le i} Q_k^2.
+\label{eq:trunk}
+\end{equation}
+Every building runs local P2, while coordination grants or withholds non-emergency start permits under four invariants: (I1) protection and $h \le 0.20$~m refill override all tiers, (I2) maximum deferral is 1800~s and never below $h \le 0.65$~m, (I3) stale links drop one tier, and (I4) upward recovery uses 60-s hysteresis. Four fallback tiers operate: \textit{T3 (Hub)} uses a LoRaWAN gateway \cite{centenaro2016lpwan} issuing 30-s GRANT bitmaps by urgency, \textit{T2 (Mesh)} uses 3-hop Meshtastic flooding \cite{meshtastic_flood}, \textit{T1 (Autonomous)} infers active pumps from inlet pressure and runs a Roemer-universalizable \cite{roemer2015kantian} slot lottery $p = wF/N$, and \textit{T0} runs standalone P2. Event-triggered packets \cite{miskowicz2006sod} fire on band, pump, or alarm changes with a 900-s heartbeat over a Semtech SX1276 ALOHA channel (1\% duty cap) \cite{semtech_sx1276}. We compare F0 (all B1), F1 (uncoordinated P2), F1nB (P2 without Component B), F2 (P2 + 0--300~s random jitter), F3-T1/T2/T3, and F4 (perfect oracle).
+
+\subsection{Experimental Scenarios, Metrics, and Verification}
+Single-node testing spans 16 scenarios over 24~h (after 1-h warm-up): S1 diurnal demand, S2 $+14$~L/min step, S3 low demand ($\times 0.35$), S4 3~L/min leak, S5/S5b source loss (running/stopped), S6 $2.5\times$ noise, S7 rapid 4/20~L/min steps, S8 frozen/invalid level sensor, S9 1-h prime loss, S10 nightly cut (22:00--04:00), and compound cases C1 (leak + high demand), C2 (leak + low source), C3 (demand $>$ pump capacity), C4 (source chatter), and C5 ($-1$~L/min outlet bias). Fleet tests cover FS1 (continuous), FS2 (04:00 refill rush), FS3 ($-40\%$ main capacity), FS4 (2-h midday cut), and connectivity faults CS1--CS7.
+
+Metrics include starts/day, pump ON time (h/day), storage-corrected energy $E_{\mathrm{corr}} = E + (V_{\mathrm{start}} - V_{\mathrm{end}})\,e_{\mathrm{ref}}$, below-floor time ($h < 0.60$~m), unmet demand, IAE/ISE about 1.15~m, leak delay and false alarms, unsafe running, trip latency, and ops/RAM per tick. Fleet metrics track peak 60-s draw, coincident starts, worst-node low-pressure time, packets/day, and Jain fairness \cite{jain1984fairness}. Across 192 Simulink qualification runs, 3840 paired evaluation runs, 1600 ablation runs, 5700 fixed-band runs, 1080 robustness runs, 2880 leak-ROC runs, and 1500 fleet runs, we report 95\% bootstrap CIs \cite{efron1979bootstrap} and Holm-adjusted Wilcoxon tests \cite{wilcoxon1945, holm1979}. Verification matched Simulink to the batch harness in 192/192 cases, matched \texttt{ode45} within $3.0 \times 10^{-5}$~m, closed mass balance within $5.2 \times 10^{-4}$\%, and passed 18/18 unit tests. Halving $dt$ changed node energy by 0.001\% and zero starts, while fleet starts/node carried a 14.6\% $dt$ numerical sensitivity with unchanged method rankings.
+
+\section{Results and Discussion}
+
+\subsection{Baseline Results and Fault Supervision}
+Tables~\ref{tab:node} and \ref{tab:protect} summarize single-node performance at $\Ts = 5$~s. Comparing B0 against B1 demonstrates why supervision is essential: in S5 and S9, unsupervised B0 ran dry for 3506.7~s and 3600.0~s, whereas B1 tripped in 2.5~s and 11.5~s (58.2~s total in S9 across brief 600-s retries). Under the frozen level sensor in S8, B0 overflowed 131.7~L while B1 halted pumping within 30~s for zero overflow.
+
+\begin{table*}[!t]
+\caption{Single-Node Performance and Paired P2 vs.\ B1 Changes at $T_s = 5$~s (Mean of 20 Seeds). 95\% CI Half-Widths $\le 0.5$ Starts/Day, $0.14$ kWh/Day, $2.2$ pp. All P2 vs.\ B1 Changes Significant (Holm-Wilcoxon $p < 0.05$, $\Delta E_{\mathrm{corr}} \in [+0.1, +1.3]\%$).}
+\label{tab:node}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}ll rrrr rrr rrr rr@{}}
+\toprule
+ & & \multicolumn{4}{c}{Pump starts per day} & \multicolumn{3}{c}{$E_{\mathrm{corr}}$ (kWh/day)} & \multicolumn{3}{c}{Time below 0.60 m (\%)} & \multicolumn{2}{c}{P2 vs.\ B1 (\%)} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}\cmidrule(lr){13-14}
+ID & Scenario & B0 & B1 & P2 & B2 & B1 & P2 & B2 & B1 & P2 & B2 & $\Delta$Starts & $\Delta$IAE \\
+\midrule
+S1 & Normal demand & 11.6 & 11.6 & 8.2 & 10.3 & 2.56 & 2.57 & 1.42 & 0.00 & 0.00 & 0.00 & $-$28.6 & +53.3 \\
+S2 & Sudden high demand & 11.9 & 11.9 & 8.8 & 8.5 & 3.30 & 3.31 & 2.00 & 0.00 & 0.00 & 0.00 & $-$25.6 & +53.3 \\
+S3 & Low-demand period & 5.4 & 5.4 & 3.5 & 9.6 & 0.94 & 0.95 & 0.60 & 0.00 & 0.00 & 0.00 & $-$36.1 & +54.7 \\
+S4 & Leak 3 L/min & 13.1 & 13.1 & 10.6 & 8.2 & 3.04 & 3.05 & 1.69 & 0.00 & 0.00 & 0.00 & $-$19.5 & +47.4 \\
+S5 & Source loss (running) & 11.1 & 11.9 & 8.6 & 12.5 & 2.56 & 2.57 & 1.60 & 1.68 & 1.62 & 0.00 & $-$28.0 & +43.8 \\
+S5b & Source loss (stopped) & 11.4 & 11.6 & 8.4 & 11.7 & 2.56 & 2.57 & 1.58 & 0.38 & 0.00 & 0.00 & $-$26.8 & +48.8 \\
+S6 & Noise $\times$2.5 + variation & 11.7 & 11.7 & 8.2 & 10.8 & 2.56 & 2.57 & 1.41 & 0.00 & 0.00 & 0.00 & $-$29.5 & +53.3 \\
+S7 & Rapid demand changes & 13.5 & 13.5 & 9.8 & 4.5 & 3.14 & 3.15 & 1.72 & 0.00 & 0.00 & 0.00 & $-$27.0 & +53.7 \\
+S8 & Frozen/invalid level & 11.6 & 12.2 & 9.2 & 13.2 & 2.56 & 2.57 & 1.61 & 0.00 & 0.60 & 0.00 & $-$25.3 & +46.5 \\
+S9 & Loss of prime & 10.8 & 16.3 & 13.1 & 17.8 & 2.56 & 2.57 & 1.68 & 3.90 & 3.67 & 2.63 & $-$19.6 & +42.2 \\
+S10 & Night supply cut & 10.7 & 10.3 & 8.2 & 8.8 & 2.56 & 2.57 & 1.60 & 13.42 & 11.16 & 13.10 & $-$20.4 & +21.4 \\
+C1 & Leak + high demand & 12.8 & 12.8 & 10.6 & 7.5 & 3.77 & 3.78 & 2.38 & 0.00 & 0.00 & 0.00 & $-$17.9 & +46.4 \\
+C2 & Leak + low source & 12.5 & 12.8 & 10.9 & 10.2 & 3.03 & 3.05 & 1.85 & 0.68 & 0.00 & 0.10 & $-$15.2 & +43.0 \\
+C3 & Demand $>$ capacity & 10.6 & 10.6 & 7.5 & 10.6 & 3.52 & 3.56 & 2.67 & 7.72 & 5.99 & 7.10 & $-$29.4 & +28.1 \\
+C4 & Source chatter & 11.5 & 11.3 & 8.1 & 11.6 & 2.56 & 2.57 & 1.57 & 0.68 & 0.43 & 0.00 & $-$28.8 & +48.3 \\
+C5 & Outlet meter bias & 11.6 & 11.6 & 8.2 & 10.2 & 2.56 & 2.57 & 1.42 & 0.00 & 0.00 & 0.00 & $-$29.0 & +54.2 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[!t]
+\caption{Protection and Diagnostics at $T_s = 5$~s, Mean of 20 Seeds}
+\label{tab:protect}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Metric & B0 & B1 & P2 \\
+\midrule
+S4 leak detection rate / median delay (s) & 0.00 / -- & 1.00 / 245 & 1.00 / 240 \\
+S5 unsafe running (s) / trip latency (s) & 3506.7 / -- & 2.6 / 2.5 & 2.3 / 2.5 \\
+S9 unsafe running (s) / trip latency (s) & 3600.0 / -- & 58.2 / 11.5 & 57.0 / 11.5 \\
+S8 overflow (L) & 131.7 & 0.0 & 0.0 \\
+Leak false alarms per day, $T_s = 10$ s & -- & 0.58 & 0.37 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:sensleak}(a) shows the 12-bit quantized level, causal demand estimate, and discrete pump inflow observed by P2 in S1. Fig.~\ref{fig:sensleak}(b) illustrates the water-balance leak test in S4: before 06:00, residual $R_k$ fluctuates near zero well below the 1.5~L/min limit, then climbs cleanly once the 3~L/min leak starts, latching LEAK WARNING in a median of 240~s (245~s for B1) and clamping the lower tank trough to 0.90~m.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/fig3_sensors_and_leak}
+\caption{Virtual sensor signals in S1 (a) and water-balance leak residual $R_k$ with 0.90-m leak gating in S4 (b) for P2 at $T_s = 5$~s.}
+\label{fig:sensleak}
+\end{figure*}
+
+Across all 16 scenarios, mean pump ON time was 6.09~h/day for B0, 5.61~h/day for B1, and 5.76~h/day for P2. By contrast, VFD benchmark B2 ran 13.16~h/day on average (13.72~h/day in S1 vs.\ 5.26~h/day for B1) at reduced speed, cutting affinity-law energy by 24.2\% to 45.1\% (12.3\% to 19.0\% under constant wire-to-water efficiency) with the tightest tracking (mean IAE 1.87~m$\cdot$h and ISE 0.44~m$^2\cdot$h vs.\ 4.58~m$\cdot$h and 1.32~m$^2\cdot$h for B1), but requiring drive hardware absent in fixed-speed sets.
+
+\subsection{Proposed Method Results, Pareto Proof, and Ablation}
+Fig.~\ref{fig:overlay} compares all four controllers over S1. While B1 cycles rigidly between 0.80 and 1.50~m (11.6 starts/day), P2 lowers $\hon$ near 0.68~m overnight and fills to 1.75~m, cutting starts to 8.2/day while lifting $\hon$ smoothly ahead of the 07:45 and 20:30 peaks.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig4_s1_overlay}
+\caption{Full-day trajectory comparison in S1 (seed 1, $T_s = 5$~s). P2 widens its operating band during quiet hours and raises $\hon$ before peaks, cutting starts from 11.6 to 8.2 per day.}
+\label{fig:overlay}
+\end{figure*}
+
+In Table~\ref{tab:node}, P2 significantly cut starts in all 16 scenarios (supporting H1), led by low-demand S3 ($-36.1\%$) and moderated in leak cases C2 ($-15.2\%$), C1 ($-17.9\%$), and S4 ($-19.5\%$) due to 0.90-m leak gating. Both B1 and P2 held zero below-floor time in S2 and C1, while in over-capacity C3, P2 cut below-floor time from 7.72\% to 5.99\% and halved unmet demand from 328.6~L to 167.1~L (supporting H3). During nightly interruption S10, Component B pre-filled to 1.80~m 45~min before the 22:00 cut, cutting below-floor time from 13.42\% to 11.16\% and eliminating floor violations in S5b and C2.
+
+Three negative or adverse tradeoffs appear clearly:
+\begin{enumerate}
+\item \textit{No energy savings (H2 not supported).} $E_{\mathrm{corr}}$ rose by 0.1\% to 1.3\% (mean $+0.34\%$) even across $0\times$ to $3\times$ start-up energy. Saving 3.4 starts/day saves only $\sim 2$~kJ against a 9~MJ load, whereas a higher mean level ($\sim 1.22$~m vs.\ 1.15~m) increases static head. Note that raw uncorrected energy showed a spurious $-2.2\%$ drop in S3 solely from ending the day emptier.
+\item \textit{Higher tracking error.} IAE rose 21.4\% to 54.7\% (S1: 6.48 vs.\ 4.23~m$\cdot$h, ISE 2.38 vs.\ 0.99~m$^2\cdot$h) because wider level swings are the mechanism that reduces switching.
+\item \textit{Sensor-fault exposure (S8).} P2 spent 0.60\% below floor vs.\ 0.00\% for B1 because both freeze pumping during level faults, and P2 starts closer to the floor.
+\end{enumerate}
+
+Fig.~\ref{fig:m2}(a) compares P2 against 57 fixed-band sweeps ($\hon \in [0.65, 1.10]$~m, $\hoff \in [1.30, 1.80]$~m) over S1, S2, S7, S10, and C3. P2 (red star: 0.74$\times$ starts, 11.16\% worst below-floor time) sits strictly below the entire fixed-band Pareto front, proving dynamic adaptation beats every static hysteresis band. Fig.~\ref{fig:m2}(b) shows leave-one-out ablation: removing Component A (\texttt{P2-A}) raises starts by 30\% to 57\% back to B1, removing B (\texttt{P2-B}) trims S10 starts by 8.5\% at the cost of +2.4~pp (+21.5\% relative) below-floor time, removing C (\texttt{P2-C}) adds 4.1\% starts in rapid-step S7 yet cuts over-capacity C3 unmet demand from 167.1~L to 88.5~L (because rate limiting slowed upward response), and removing leak gating (\texttt{P2-gate}) reduces S4 starts by 13.7\% as expected.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_pareto_ablation_rate}
+\caption{Fixed-band Pareto comparison across 57 bands (a), component ablation across key scenarios (b), and sampling-rate throughput versus healthy-day leak false alarms (c).}
+\label{fig:m2}
+\end{figure*}
+
+\subsection{Sampling Rate, Computational Cost, and Robustness}
+Table~\ref{tab:rate} and Fig.~\ref{fig:m2}(c) evaluate $\Ts \in \{1, 5, 10\}$~s. Start counts and energy stay flat across rates (P2: 8.87--8.91 starts/day), while compute falls fivefold from 149 to 29.8~ops/s between 1 and 5~s and RAM drops from 1572~B to 420~B. At $\Ts = 10$~s (only 30 samples per 300-s window), coarser integration around pump starts produces 0.37 false leak alarms/day for P2 and 0.58/day for B1 (worst seed 5/day), though means stay under 1/day (supporting H4). Across the ROC sweep, the 1.5~L/min threshold detects leaks $\ge 2.0$~L/min within 600~s in $\ge 95\%$ of seeds with zero false alarms at $\Ts = 1$ and 5~s, whereas lowering to 1.0~L/min at 10~s yields 4.65 false alarms/day. Thus, $\Ts = 5$~s is recommended.
+
+\begin{table}[!t]
+\caption{Sampling-Period Effect (Pooled over 16 Scenarios) and Processor Cost}
+\label{tab:rate}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & Starts/day at $T_s$ = 1 / 5 / 10 s & Ops/tick & RAM (B) at 1 / 5 / 10 s \\
+\midrule
+B0 & 11.41 / 11.35 / 11.32 & 64 & 32 / 32 / 32 \\
+B1 & 11.83 / 11.79 / 11.76 & 117 & 1560 / 408 / 264 \\
+P2 & 8.91 / 8.87 / 8.88 & 149 & 1572 / 420 / 276 \\
+B2 & 10.58 / 10.35 / 10.21 & 129 & 1568 / 416 / 272 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+P2 needs 149~ops/tick versus 117 for B1, so the innovation adds just 32~ops/tick and 12~B of RAM. Using the $O(1)$ ring buffer \eqref{eq:leak} instead of an $O(N)$ window sum saves 120~ops/tick and 240~B at $\Ts = 5$~s. Switching fell from 0.99 to 0.74 events/h, and one tick averaged 134~\textmu s on the host PC, well within low-end MCU budgets. Robustness sweeps ($\pm 20\%$ tank area, $\pm 20\%$ pump capacity, $5\times$ noise) preserved P2's switching gains (e.g., 7.00 vs.\ 9.70 starts/day at $+20\%$ area), while showing that mismatched tank area $A$ in \eqref{eq:leak} causes 3.1 to 9.7 false leak alarms/day unless calibrated at commissioning.
+
+\subsection{Fleet-Level Extension}
+Table~\ref{tab:fleet} and Fig.~\ref{fig:m3} summarize the 25-building fleet. Uncoordinated P2 nodes (F1) synchronized on pre-fill schedules and pressure drops: against F0, coincident starts jumped 608\% in FS1 and 55.4\% in FS2, raising peak draw by 14.9\% and 7.7\% (supporting H-F1) and causing 46.2 starts/node/day from low-pressure relay chatter. Removing Component B (\texttt{F1nB}) dropped FS2 coincident starts from 0.94 to 0.27, confirming pre-fill drives synchronization.
+
+\begin{table}[!t]
+\caption{Fleet Results in FS2 ($N = 25$, $T_s = 5$~s), Mean of 20 Seeds}
+\label{tab:fleet}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Method & Peak draw & Coinc. & Worst-node & Starts/ \\
+ & (L/min) & starts & low-P (\%) & node/day \\
+\midrule
+F0 (all B1) & 435 & 0.60 & 0.4 & 21.4 \\
+F1 (all P2) & 468 & 0.94 & 0.9 & 46.2 \\
+F1nB (P2 without B) & 425 & 0.27 & 0.1 & 5.4 \\
+F2 (P2 + jitter) & 469 & 0.65 & 0.3 & 9.7 \\
+F3-T1 (autonomous) & 422 & 0.35 & 0.1 & 5.8 \\
+F3-T2 (mesh) & 421 & 0.51 & 0.1 & 6.4 \\
+F3-T3 (hub) & 428 & 0.44 & 0.1 & 6.3 \\
+F4 (oracle) & 423 & 0.38 & 0.1 & 5.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig6_fleet_summary}
+\caption{Fleet peak draw across FS1--FS4 (a), worst-node low-pressure time (b), and partial-adoption sweep in FS2 for F3-T3 (c).}
+\label{fig:m3}
+\end{figure*}
+
+Across FS1--FS4 in Fig.~\ref{fig:m3}(a)--(b), hub tier F3-T3 cut peak draw against F1 by 18.9\%, 8.6\%, 11.8\%, and 16.5\%, lowered worst-node low-pressure time by 84.7\% to 99.0\% in FS1--FS2, outperformed random jitter F2 (supporting H-F2), and closed 88\% of the FS2 peak gap to oracle F4 (supporting H-F7). During a 03:30--06:00 gateway outage (CS2), nodes fell back from T3 to T2 in a median of 45~s (peak 416~L/min) with zero safety-invariant violations across all 1500 runs. Tiers tied at 0.10\% low-pressure time in FS2, partially supporting H-F4. Event reporting sent 191 vs.\ 8606 periodic packets/node/day (97.8\% fewer, 1.7\% peak-reduction loss, supporting H-F5), using 0.12\% max duty cycle, 0.04\% of pump energy, +18~ops/tick, and +344~B RAM. Jain fairness passed formally (+0.001\%, H-F3) but lacked practical scope near 0.99999. Finally, Fig.~\ref{fig:m3}(c) reveals an adverse free-rider effect under partial adoption (H-F6 not supported): at 50\% adoption, coordinating nodes endured 5.38\% below-floor time and 28.8~L unmet demand vs.\ 3.73\% and 4.0~L for greedy peers.
+
+\section{Conclusion}
+We developed and verified an adaptive microcontroller pump controller with local leak and dry-run supervision in MATLAB and Simulink. Answering the research question, P2 maintained tank service while cutting pump starts by 15.2\% to 36.1\% across all 16 scenarios, halving over-capacity unmet demand, and reducing outage below-floor time, while the shared supervisor caught 3~L/min leaks in 240~s and dry running within 12~s. Honest tradeoffs include a $+0.34\%$ energy rise from higher static head, wider level swings (higher IAE/ISE), and slightly higher S8 sensor-fault exposure, while VFD pumps remain preferable where energy savings justify drive hardware. Adding P2 costs 32~ops/tick and 12~B RAM at $\Ts = 5$~s. At fleet scale, pre-fill synchronization is largely eliminated by fail-safe start deferral, though partial adoption penalizes voluntary participants.
+
+\section{Recommendations and Future Work}
+Future work should: (1) validate the 8-stage firmware in hardware-in-the-loop tests to quantify real contactor wear savings, (2) raise $\hon$ slightly under elevated sensor noise or faults to mitigate S8 exposure, (3) relax Component C's rate limit during sustained overload as in C3, (4) calibrate tank area $A$ during commissioning to prevent mass-balance false alarms, (5) pair utility-mandated coordination or hub priority credits with sensitive tail-pressure fairness metrics to eliminate the H-F6 free-rider penalty, and (6) couple the fleet trunk solver implicitly and calibrate hydraulic and radio parameters against field data.
+
+\IEEEtriggeratref{24}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
